@@ -18,13 +18,71 @@ app.use(express.json());
 const PORT = process.env.PORT || 5000;
 
 // Load hospital database
-const rawHospitals = JSON.parse(
-  fs.readFileSync(path.join(__dirname, 'data', 'hospitals.json'), 'utf-8')
-);
-
-// MISTRAL API Endpoint setup
-const MISTRAL_API_KEY = process.env.MISTRAL_API_KEY;
-const GROQ_API_KEY = process.env.GROQ_API_KEY;
+let rawHospitals = [];
+try {
+  const hospitalPath = path.join(__dirname, 'data', 'hospitals.json');
+  rawHospitals = JSON.parse(fs.readFileSync(hospitalPath, 'utf-8'));
+} catch (e) {
+  // Fallback hospital dataset if filesystem read has different path on Vercel serverless
+  rawHospitals = [
+    {
+      "id": "H001",
+      "name": "Apollo Hospitals Bangalore",
+      "lat": 12.9716,
+      "lng": 77.5946,
+      "address": "No.1, Cunningham Road, Bangalore",
+      "phone": "080-4000-4000",
+      "specializations": ["cardiology", "neurology", "emergency", "trauma"],
+      "available_beds": 24,
+      "ambulance_count": 8,
+      "rating": 4.8,
+      "emergency_rating": 9,
+      "response_time_minutes": 8
+    },
+    {
+      "id": "H002",
+      "name": "Fortis Hospital Bangalore",
+      "lat": 12.9351,
+      "lng": 77.6245,
+      "address": "Bannerghatta Road, Bangalore",
+      "phone": "080-6611-6611",
+      "specializations": ["orthopedics", "cardiology", "emergency", "pediatrics"],
+      "available_beds": 18,
+      "ambulance_count": 6,
+      "rating": 4.7,
+      "emergency_rating": 8,
+      "response_time_minutes": 10
+    },
+    {
+      "id": "H003",
+      "name": "Columbia Asia Bangalore",
+      "lat": 12.9598,
+      "lng": 77.6429,
+      "address": "Ashok Nagar, Bangalore",
+      "phone": "080-4040-4040",
+      "specializations": ["general", "emergency", "trauma", "surgery"],
+      "available_beds": 15,
+      "ambulance_count": 5,
+      "rating": 4.6,
+      "emergency_rating": 8,
+      "response_time_minutes": 12
+    },
+    {
+      "id": "H004",
+      "name": "Manipal Hospital Bangalore",
+      "lat": 13.0012,
+      "lng": 77.5708,
+      "address": "Old Airport Road, Bangalore",
+      "phone": "080-6969-6969",
+      "specializations": ["neurology", "orthopedics", "cardiology", "emergency"],
+      "available_beds": 22,
+      "ambulance_count": 7,
+      "rating": 4.8,
+      "emergency_rating": 9,
+      "response_time_minutes": 9
+    }
+  ];
+}
 
 /**
  * Helper to safely extract JSON from AI response strings
@@ -43,14 +101,14 @@ function extractJSON(text) {
 }
 
 /**
- * Fallback Triage Logic if Mistral API fails or returns invalid JSON
+ * Fallback Triage Logic if Mistral API fails, returns rate limits or invalid JSON
  */
 function fallbackSymptomAnalysis(symptomText) {
   const lower = (symptomText || '').toLowerCase();
   let severity = 3;
   let category = 'emergency';
   let specialization = 'general';
-  let keyConcerns = ['General distress', 'Requires medical evaluation'];
+  let keyConcerns = ['General medical distress', 'Requires prompt evaluation'];
   let urgency = 'Prompt hospital evaluation advised';
 
   if (lower.includes('chest') || lower.includes('heart') || lower.includes('breath') || lower.includes('cardiac') || lower.includes('stroke') || lower.includes('unconscious')) {
@@ -93,16 +151,17 @@ function fallbackSymptomAnalysis(symptomText) {
 // ------------------------------------------------------------------
 app.post('/api/symptom/analyze', async (req, res) => {
   try {
-    const { symptom_text, user_lat, user_lng } = req.body;
+    const { symptom_text, user_lat, user_lng } = req.body || {};
 
     if (!symptom_text || symptom_text.trim() === '') {
       return res.status(400).json({ error: 'symptom_text is required' });
     }
 
     console.log(`[POST /api/symptom/analyze] Analyzing: "${symptom_text}"`);
+    const apiKey = process.env.MISTRAL_API_KEY;
 
     // Call Mistral API
-    if (MISTRAL_API_KEY) {
+    if (apiKey && apiKey.trim() !== '') {
       try {
         const prompt = `Analyze this medical emergency input from a patient: "${symptom_text}". 
 Return strictly a valid JSON object with NO markdown or extra text.
@@ -115,12 +174,11 @@ JSON Structure:
   "suggested_urgency": "<short urgency recommendation string>"
 }`;
 
-        // Attempt mistral-small-latest or mistral-medium
         const mistralRes = await fetch('https://api.mistral.ai/v1/chat/completions', {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            'Authorization': `Bearer ${MISTRAL_API_KEY}`
+            'Authorization': `Bearer ${apiKey}`
           },
           body: JSON.stringify({
             model: 'mistral-small-latest',
@@ -151,7 +209,7 @@ JSON Structure:
       }
     }
 
-    // Fallback if API key missing or request failed
+    // Fallback Triage Analysis
     console.log('[Using Fallback Symptom Analyzer]');
     const fallbackResult = fallbackSymptomAnalysis(symptom_text);
     return res.json({
@@ -170,15 +228,13 @@ JSON Structure:
 // ------------------------------------------------------------------
 app.post('/api/hospital/rank', async (req, res) => {
   try {
-    const { severity, specialization, user_lat, user_lng } = req.body;
+    const { severity, specialization, user_lat, user_lng } = req.body || {};
 
-    // Use default user location (Bangalore central) if not provided
     const uLat = parseFloat(user_lat) || 12.9716;
     const uLng = parseFloat(user_lng) || 77.5946;
 
     console.log(`[POST /api/hospital/rank] Severity: ${severity}, Spec: ${specialization}, Loc: ${uLat}, ${uLng}`);
 
-    // Calculate distance and ETA for all hospitals
     const hospitalsWithDistances = rawHospitals.map(hospital => {
       const distance = calculateHaversineDistance(uLat, uLng, hospital.lat, hospital.lng);
       const eta = calculateETA(distance);
@@ -198,9 +254,9 @@ app.post('/api/hospital/rank', async (req, res) => {
 
     let rankedHospitals = [];
     let rankingReasoning = '';
+    const groqKey = process.env.GROQ_API_KEY;
 
-    // Call Groq API
-    if (GROQ_API_KEY) {
+    if (groqKey && groqKey.trim() !== '') {
       try {
         const hospitalSummary = hospitalsWithDistances.map(h => ({
           id: h.id,
@@ -232,12 +288,11 @@ Return ONLY a valid JSON object with NO additional text:
   "reasoning": "<short explanation of ranking logic>"
 }`;
 
-        // Attempt Groq models: llama-3.3-70b-versatile or mixtral-8x7b-32768
         const groqRes = await fetch('https://api.groq.com/openai/v1/chat/completions', {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            'Authorization': `Bearer ${GROQ_API_KEY}`
+            'Authorization': `Bearer ${groqKey}`
           },
           body: JSON.stringify({
             model: 'llama-3.3-70b-versatile',
@@ -257,12 +312,10 @@ Return ONLY a valid JSON object with NO additional text:
             const idOrder = parsed.ranked_hospital_ids;
             rankingReasoning = parsed.reasoning || 'Ranked by Groq AI optimization engine.';
 
-            // Sort hospitals according to AI order
             rankedHospitals = idOrder
               .map(id => hospitalsWithDistances.find(h => h.id === id))
               .filter(Boolean);
 
-            // Append any missing hospitals
             hospitalsWithDistances.forEach(h => {
               if (!rankedHospitals.some(rh => rh.id === h.id)) {
                 rankedHospitals.push(h);
@@ -278,15 +331,12 @@ Return ONLY a valid JSON object with NO additional text:
       }
     }
 
-    // Fallback deterministic ranking if Groq API call fails or key not present
     if (rankedHospitals.length === 0) {
       console.log('[Using Deterministic Fallback Ranking Algorithm]');
       rankedHospitals = [...hospitalsWithDistances].sort((a, b) => {
-        // Specialty match bonus
         if (a.has_specialty && !b.has_specialty) return -1;
         if (!a.has_specialty && b.has_specialty) return 1;
 
-        // Severe cases prioritize faster ETA & bed availability
         const scoreA = (a.eta_minutes * 2) - (a.available_beds * 0.5) - (a.emergency_rating * 1.5);
         const scoreB = (b.eta_minutes * 2) - (b.available_beds * 0.5) - (b.emergency_rating * 1.5);
         return scoreA - scoreB;
@@ -294,7 +344,6 @@ Return ONLY a valid JSON object with NO additional text:
       rankingReasoning = 'Ranked by Haversine distance, specialty matching, and bed capacity.';
     }
 
-    // Return top 3 hospitals
     const top3 = rankedHospitals.slice(0, 3).map((h, idx) => ({
       ...h,
       rank: idx + 1
@@ -317,7 +366,7 @@ Return ONLY a valid JSON object with NO additional text:
 // ENDPOINT 3: POST /api/emergency/alert
 // ------------------------------------------------------------------
 app.post('/api/emergency/alert', (req, res) => {
-  const { hospital_id, hospital_name, symptom_text, patient_name, patient_phone, user_lat, user_lng } = req.body;
+  const { hospital_id, hospital_name, symptom_text, patient_name, patient_phone, user_lat, user_lng } = req.body || {};
 
   const alertId = `ALERT-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
   const timestamp = new Date().toISOString();
@@ -327,8 +376,6 @@ app.post('/api/emergency/alert', (req, res) => {
   console.log(`Time        : ${timestamp}`);
   console.log(`Hospital ID : ${hospital_id} (${hospital_name || 'Target Hospital'})`);
   console.log(`Patient Name: ${patient_name || 'Emergency Patient'}`);
-  console.log(`Phone       : ${patient_phone || 'Not provided'}`);
-  console.log(`Location    : Lat ${user_lat || 'N/A'}, Lng ${user_lng || 'N/A'}`);
   console.log(`Symptoms    : ${symptom_text}`);
   console.log(`======================================================================\n`);
 
@@ -341,7 +388,7 @@ app.post('/api/emergency/alert', (req, res) => {
   });
 });
 
-// Serve built static frontend files from Vite dist
+// Serve built static frontend files from Vite dist (local mode)
 const distPath = path.join(__dirname, '..', 'dist');
 if (fs.existsSync(distPath)) {
   app.use(express.static(distPath));
@@ -351,7 +398,12 @@ if (fs.existsSync(distPath)) {
   });
 }
 
-app.listen(PORT, () => {
-  console.log(`🚑 MediRoute AI Unified Fullstack Server running on http://localhost:${PORT}`);
-});
+// Export app for Vercel Serverless Functions
+export default app;
 
+// Run standalone server if executed directly via Node
+if (process.argv[1] && process.argv[1].endsWith('server.js')) {
+  app.listen(PORT, () => {
+    console.log(`🚑 MediRoute AI Unified Fullstack Server running on http://localhost:${PORT}`);
+  });
+}
