@@ -1,0 +1,25 @@
+# Dependencies
+node_modules/
+.pnpm-store
+
+# Environment variables (CRITICAL: DO NOT COMMIT REAL KEYS)
+.env
+.env.local
+.env.production
+.env.development
+
+# Production builds
+dist/
+build/
+
+# Logs & temp
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+scratch/
+
+# IDE & OS
+.DS_Store
+.vscode/
+.idea/

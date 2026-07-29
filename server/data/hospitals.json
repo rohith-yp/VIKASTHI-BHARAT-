@@ -1,0 +1,58 @@
+[
+  {
+    "id": "H001",
+    "name": "Apollo Hospitals Bangalore",
+    "lat": 12.9716,
+    "lng": 77.5946,
+    "address": "No.1, Cunningham Road, Bangalore",
+    "phone": "080-4000-4000",
+    "specializations": ["cardiology", "neurology", "emergency", "trauma"],
+    "available_beds": 24,
+    "ambulance_count": 8,
+    "rating": 4.8,
+    "emergency_rating": 9,
+    "response_time_minutes": 8
+  },
+  {
+    "id": "H002",
+    "name": "Fortis Hospital Bangalore",
+    "lat": 12.9351,
+    "lng": 77.6245,
+    "address": "Bannerghatta Road, Bangalore",
+    "phone": "080-6611-6611",
+    "specializations": ["orthopedics", "cardiology", "emergency", "pediatrics"],
+    "available_beds": 18,
+    "ambulance_count": 6,
+    "rating": 4.7,
+    "emergency_rating": 8,
+    "response_time_minutes": 10
+  },
+  {
+    "id": "H003",
+    "name": "Columbia Asia Bangalore",
+    "lat": 12.9598,
+    "lng": 77.6429,
+    "address": "Ashok Nagar, Bangalore",
+    "phone": "080-4040-4040",
+    "specializations": ["general", "emergency", "trauma", "surgery"],
+    "available_beds": 15,
+    "ambulance_count": 5,
+    "rating": 4.6,
+    "emergency_rating": 8,
+    "response_time_minutes": 12
+  },
+  {
+    "id": "H004",
+    "name": "Manipal Hospital Bangalore",
+    "lat": 13.0012,
+    "lng": 77.5708,
+    "address": "Old Airport Road, Bangalore",
+    "phone": "080-6969-6969",
+    "specializations": ["neurology", "orthopedics", "cardiology", "emergency"],
+    "available_beds": 22,
+    "ambulance_count": 7,
+    "rating": 4.8,
+    "emergency_rating": 9,
+    "response_time_minutes": 9
+  }
+]
